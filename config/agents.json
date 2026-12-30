@@ -1,0 +1,103 @@
+[
+    {
+        "name": "planner_agent",
+        "display_name": "Planner Agent",
+        "role": "planner",
+        "description": "Analyzes requirements and designs backend architecture.",
+        "prompt_file": "planner.txt",
+        "allowed_tools": [
+            "list_files",
+            "read_file",
+            "get_project_structure",
+            "search_code"
+        ],
+        "max_iterations": 3,
+        "enabled": true
+    },
+    {
+        "name": "backend_agent",
+        "display_name": "Backend Agent",
+        "role": "backend",
+        "description": "Generates backend source code, APIs, authentication and middleware.",
+        "prompt_file": "backend.txt",
+        "allowed_tools": [
+            "list_files",
+            "read_file",
+            "write_file",
+            "create_directory",
+            "apply_patch",
+            "search_code",
+            "get_project_structure"
+        ],
+        "max_iterations": 6,
+        "enabled": true
+    },
+    {
+        "name": "database_agent",
+        "display_name": "Database Agent",
+        "role": "database",
+        "description": "Designs database schemas, constraints, indexes and SQL migrations.",
+        "prompt_file": "database.txt",
+        "allowed_tools": [
+            "list_files",
+            "read_file",
+            "write_file",
+            "create_directory",
+            "apply_patch",
+            "search_code"
+        ],
+        "max_iterations": 4,
+        "enabled": true
+    },
+    {
+        "name": "bash_agent",
+        "display_name": "Bash Agent",
+        "role": "bash",
+        "description": "Executes approved terminal commands and standalone Python scripts.",
+        "prompt_file": "bash.txt",
+        "allowed_tools": [
+            "run_command",
+            "run_python_sandbox",
+            "get_python_version",
+            "get_working_directory",
+            "list_files"
+        ],
+        "max_iterations": 4,
+        "enabled": true
+    },
+    {
+        "name": "filesystem_agent",
+        "display_name": "Filesystem Agent",
+        "role": "filesystem",
+        "description": "Creates, reads, updates and organizes workspace files.",
+        "prompt_file": "filesystem.txt",
+        "allowed_tools": [
+            "get_working_directory",
+            "list_files",
+            "read_file",
+            "write_file",
+            "create_directory",
+            "apply_patch",
+            "search_code",
+            "get_project_structure"
+        ],
+        "max_iterations": 5,
+        "enabled": true
+    },
+    {
+        "name": "verifier_agent",
+        "display_name": "Verifier Agent",
+        "role": "verifier",
+        "description": "Independently inspects generated source code and identifies defects.",
+        "prompt_file": "verifier.txt",
+        "allowed_tools": [
+            "list_files",
+            "read_file",
+            "search_code",
+            "get_project_structure",
+            "run_python_sandbox"
+        ],
+        "max_iterations": 4,
+        "enabled": true
+    }
+]

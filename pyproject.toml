@@ -1,0 +1,48 @@
+[project]
+name = "backendforge-ai"
+version = "0.1.0"
+description = "Autonomous Self-Improving Backend Development Agent"
+readme = "README.md"
+requires-python = ">=3.12"
+
+dependencies = [
+    "openai>=1.0",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "python-dotenv>=1.0",
+    "rich>=13.0",
+    "httpx>=0.27",
+    "jinja2>=3.1",
+    "jsonschema>=4.23"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.9"
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = [
+    "config",
+    "llm",
+    "agents",
+    "core",
+    "tools",
+    "environments",
+    "security"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
