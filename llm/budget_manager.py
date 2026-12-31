@@ -37,12 +37,15 @@ class BudgetManager:
 
         with closing(self.connect()) as connection:
 
+            connection.execute("BEGIN IMMEDIATE")
+
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS llm_usage (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     session_id TEXT NOT NULL,
                     usage_date TEXT NOT NULL,
                     model TEXT NOT NULL,
+                    provider TEXT NOT NULL DEFAULT 'openrouter',
                     status TEXT NOT NULL DEFAULT 'attempted',
                     prompt_tokens INTEGER NOT NULL DEFAULT 0,
                     completion_tokens INTEGER NOT NULL DEFAULT 0,
@@ -54,6 +57,22 @@ class BudgetManager:
             connection.execute("""
                 CREATE INDEX IF NOT EXISTS idx_usage_date
                 ON llm_usage(usage_date)
+            """)
+
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(llm_usage)")
+            }
+
+            if "provider" not in columns:
+                connection.execute("""
+                    ALTER TABLE llm_usage
+                    ADD COLUMN provider TEXT NOT NULL DEFAULT 'openrouter'
+                """)
+
+            connection.execute("""
+                CREATE INDEX IF NOT EXISTS idx_usage_provider_date
+                ON llm_usage(provider, usage_date)
             """)
 
             connection.commit()
@@ -99,20 +118,20 @@ class BudgetManager:
             "session_calls": session_calls,
             "session_tokens": session_tokens,
 
-            "daily_remaining": max(
-                0,
-                self.settings.max_daily_llm_calls
-                - daily_calls
+            "daily_remaining": (
+                max(0, self.settings.max_daily_llm_calls - daily_calls)
+                if self.settings.enforce_daily_limit else None
             ),
 
-            "session_remaining": max(
-                0,
-                self.settings.max_session_llm_calls
-                - session_calls
+            "session_remaining": (
+                max(0, self.settings.max_session_llm_calls - session_calls)
+                if self.settings.enforce_session_limit else None
             )
         }
 
-    def reserve_request(self, model: str) -> int:
+    def reserve_request(self, model: str, provider: str = "openrouter") -> int:
+
+        usage_date = self.today()
 
         with closing(self.connect()) as connection:
 
@@ -124,7 +143,7 @@ class BudgetManager:
                     SELECT COUNT(*)
                     FROM llm_usage
                     WHERE usage_date = ?
-                """, (self.today(),)).fetchone()[0]
+                """, (usage_date,)).fetchone()[0]
 
                 session_calls = connection.execute("""
                     SELECT COUNT(*)
@@ -132,7 +151,10 @@ class BudgetManager:
                     WHERE session_id = ?
                 """, (self.session_id,)).fetchone()[0]
 
-                if session_calls >= self.settings.max_session_llm_calls:
+                if (
+                    self.settings.enforce_session_limit
+                    and session_calls >= self.settings.max_session_llm_calls
+                ):
 
                     raise BudgetExceededError(
                         f"Session LLM request limit reached. "
@@ -141,7 +163,10 @@ class BudgetManager:
                         "Restart BackendForge to start a new session."
                     )
 
-                if daily_calls >= self.settings.max_daily_llm_calls:
+                if (
+                    self.settings.enforce_daily_limit
+                    and daily_calls >= self.settings.max_daily_llm_calls
+                ):
 
                     reset_time = self.next_daily_reset()
 
@@ -166,13 +191,15 @@ class BudgetManager:
                         session_id,
                         usage_date,
                         model,
+                        provider,
                         created_at
                     )
-                    VALUES (?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?)
                 """, (
                     self.session_id,
-                    self.today(),
+                    usage_date,
                     model,
+                    provider,
                     datetime.now(UTC).isoformat()
                 ))
 
@@ -211,3 +238,27 @@ class BudgetManager:
             """, (request_id,))
 
             connection.commit()
+
+    def get_provider_usage(self) -> list[dict]:
+
+        with closing(self.connect()) as connection:
+            rows = connection.execute("""
+                SELECT provider,
+                       COUNT(*),
+                       COALESCE(SUM(total_tokens), 0),
+                       SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END)
+                FROM llm_usage
+                WHERE usage_date = ?
+                GROUP BY provider
+                ORDER BY provider
+            """, (self.today(),)).fetchall()
+
+        return [
+            {
+                "provider": row[0],
+                "calls": row[1],
+                "tokens": row[2],
+                "failed": row[3]
+            }
+            for row in rows
+        ]

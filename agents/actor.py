@@ -5,6 +5,20 @@ from llm.context_manager import ContextManager
 from llm.tool_calling import ToolCallingHandler
 from tools.registry import ToolRegistry
 
+CODE_GENERATION_RULES = """
+When generating code:
+- Do not include comments unless absolutely necessary.
+- If a comment is necessary, use a short, single-line comment.
+- Do not use multiline comments or explanatory docstrings.
+- Do not explain obvious code, imports, variables, or functions.
+- Write clean, concise, readable, and production-ready code.
+- Avoid unnecessary explanations and redundant code.
+- Avoid unnecessary explanations in tool calls.
+- Do not regenerate unchanged files.
+- Prefer targeted patches over full-file rewrites.
+- Return concise task summaries.
+- Avoid repeating previously completed operations.
+"""
 
 class ActorAgent:
 
@@ -30,7 +44,7 @@ class ActorAgent:
         self.messages: list[Message] = [
             Message(
                 role="system",
-                content=system_prompt
+                content=f"{system_prompt}\n\n{CODE_GENERATION_RULES}"
             )
         ]
 
@@ -89,7 +103,9 @@ class ActorAgent:
             assistant_message = Message(
                 role="assistant",
                 content=response.content or None,
-                tool_calls=response.tool_calls
+                tool_calls=response.tool_calls,
+                origin_provider=response.provider,
+                provider_message=response.provider_message
             )
 
             working_messages.append(

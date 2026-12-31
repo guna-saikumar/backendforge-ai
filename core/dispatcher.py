@@ -2,7 +2,10 @@ from agents.base import AgentResult
 from agents.factory import AgentFactory
 from agents.registry import AgentRegistry
 
+from openai import APIStatusError
+
 from llm.budget_manager import BudgetExceededError
+from llm.router import ProviderUnavailableError
 
 
 class AgentDispatcher:
@@ -116,13 +119,10 @@ class AgentDispatcher:
                 total_tokens=response.total_tokens
             )
 
-        except BudgetExceededError:
+        except (BudgetExceededError, ProviderUnavailableError, APIStatusError):
 
-            return AgentResult(
-                agent_name=agent_name,
-                success=False,
-                error="Shared LLM budget exhausted."
-            )
+            # A shared provider or budget failure cannot be fixed by delegation.
+            raise
 
         except KeyError:
 

@@ -6,7 +6,11 @@ import inspect
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 
+from openai import APIStatusError
+
 from llm.base import ToolCall
+from llm.budget_manager import BudgetExceededError
+from llm.router import ProviderUnavailableError
 
 from security.approval import ApprovalManager
 from security.audit import AuditLogger
@@ -148,6 +152,11 @@ class ToolExecutor:
                 "tool": call.name,
                 "data": result
             }
+
+        except (BudgetExceededError, ProviderUnavailableError, APIStatusError):
+
+            # Propagate provider failures from delegated agents.
+            raise
 
         except KeyError:
 

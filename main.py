@@ -3,9 +3,8 @@ import asyncio
 from config.settings import BASE_DIR, get_settings
 
 # LLM Engine
-from llm.client import OpenRouterLLM
+from llm.client import build_providers
 from llm.router import ModelRouter
-from llm.model_registry import ModelRegistry
 from llm.budget_manager import BudgetManager
 from llm.context_manager import ContextManager
 from llm.tool_calling import ToolCallingHandler
@@ -79,18 +78,15 @@ async def main() -> None:
         )
     )
 
-    # 4. LLM provider
-    client = OpenRouterLLM(settings)
+    # 4. LLM providers
+    providers = build_providers(settings)
 
     try:
 
         # 5. LLM routing
-        model_registry = ModelRegistry(settings)
-
         router = ModelRouter(
             settings=settings,
-            client=client,
-            registry=model_registry,
+            providers=providers,
             budget=budget
         )
 
@@ -313,8 +309,11 @@ async def main() -> None:
 
     finally:
 
-        # 23. Close LLM client
-        await client.close()
+        # 23. Close all configured LLM clients
+        await asyncio.gather(
+            *(provider.close() for provider in providers),
+            return_exceptions=True
+        )
 
 
 if __name__ == "__main__":

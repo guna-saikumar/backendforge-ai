@@ -13,7 +13,7 @@ class Settings(BaseSettings):
 
     # Application
     app_name: str = "BackendForge AI"
-    app_version: str = "0.1.0"
+    app_version: str = "0.4.1"
 
     app_env: Literal[
         "development",
@@ -22,15 +22,31 @@ class Settings(BaseSettings):
     ] = "development"
 
     # LLM Configuration
-    llm_provider: str = "openrouter"
+    llm_provider: Literal["auto", "openrouter", "groq", "gemini", "ollama"] = "auto"
+    llm_provider_priority: str = "openrouter,groq,gemini,ollama"
+    provider_auto_fallback: bool = True
+    provider_cooldown_seconds: int = Field(default=300, gt=0)
+    llm_request_timeout_seconds: int = Field(default=120, gt=0)
 
-    openrouter_api_key: SecretStr
+    openrouter_api_key: SecretStr | None = None
 
     openrouter_base_url: str = (
         "https://openrouter.ai/api/v1"
     )
 
     openrouter_model: str = "openrouter/free"
+
+    # Optional cloud/local providers
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_free_tier_confirmed: bool = False
+
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_free_tier_confirmed: bool = False
+
+    ollama_enabled: bool = False
+    ollama_model: str = "qwen3:4b"
 
     # LLM Settings
     llm_temperature: float = Field(
@@ -51,6 +67,8 @@ class Settings(BaseSettings):
 
     # Budget Settings
     allow_paid_models: bool = False
+    enforce_daily_limit: bool = True
+    enforce_session_limit: bool = True
     max_daily_llm_calls: int = Field(default=50, gt=0)
     max_session_llm_calls: int = Field(default=20, gt=0)
 

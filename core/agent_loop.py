@@ -5,7 +5,6 @@ from openai import (
     RateLimitError
 )
 
-from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.table import Table
@@ -16,6 +15,8 @@ from llm.budget_manager import (
     BudgetManager,
     BudgetExceededError
 )
+
+from llm.router import ProviderUnavailableError
 
 from security.approval import ApprovalManager
 
@@ -55,7 +56,7 @@ class AgentLoop:
                 f"[bold cyan]{self.settings.app_name}[/bold cyan]\n"
                 "Autonomous Backend Development Agent\n\n"
                 f"Version: {self.settings.app_version}\n"
-                f"Model: {self.settings.openrouter_model}\n"
+                f"Provider: {self.settings.llm_provider}\n"
                 f"Mode: {mode}",
                 border_style="cyan"
             )
@@ -90,7 +91,7 @@ class AgentLoop:
 
             table.add_row(
                 key.replace("_", " ").title(),
-                str(value)
+                str(value) if value is not None else "Disabled"
             )
 
         table.add_row(
@@ -102,6 +103,22 @@ class AgentLoop:
         )
 
         self.console.print(table)
+
+        provider_table = Table(title="Provider Usage (Today)")
+        provider_table.add_column("Provider")
+        provider_table.add_column("Calls", justify="right")
+        provider_table.add_column("Tokens", justify="right")
+        provider_table.add_column("Failed", justify="right")
+
+        for item in self.budget.get_provider_usage():
+            provider_table.add_row(
+                item["provider"],
+                str(item["calls"]),
+                str(item["tokens"]),
+                str(item["failed"])
+            )
+
+        self.console.print(provider_table)
 
     def show_tools(self) -> None:
 
@@ -218,7 +235,7 @@ class AgentLoop:
             # Check available LLM budget
             usage = self.budget.get_usage()
 
-            if usage["daily_remaining"] <= 0:
+            if usage["daily_remaining"] is not None and usage["daily_remaining"] <= 0:
 
                 self.console.print(
                     "\n[bold yellow]Daily LLM budget exhausted.[/bold yellow]"
@@ -232,7 +249,7 @@ class AgentLoop:
 
                 continue
 
-            if usage["session_remaining"] <= 0:
+            if usage["session_remaining"] is not None and usage["session_remaining"] <= 0:
 
                 self.console.print(
                     "\n[bold yellow]Session LLM budget exhausted.[/bold yellow]"
@@ -262,7 +279,7 @@ class AgentLoop:
 
                 finally:
 
-                        self.approval.set_status(None)
+                    self.approval.set_status(None)
 
                 self.console.print(
                     "\n[bold cyan]BackendForge >[/bold cyan]\n"
@@ -273,9 +290,21 @@ class AgentLoop:
                 )
 
                 self.console.print(
-                    f"\n[dim]Model: {response.model} | "
+                    f"\n[dim]Provider: {response.provider} | Model: {response.model} | "
                     f"Task tokens: {response.total_tokens}[/dim]"
                 )
+
+            except ProviderUnavailableError as error:
+
+                self.console.print(
+                    "[yellow]All configured LLM providers unavailable.[/yellow]"
+                )
+                self.console.print(str(error), markup=False)
+                self.console.print(
+                    "[yellow]Any files already written remain in the workspace. "
+                    "Inspect them before retrying.[/yellow]"
+                )
+                self.show_usage()
 
             except BudgetExceededError as error:
 
@@ -298,8 +327,6 @@ class AgentLoop:
                     "[red]Invalid API credentials.[/red]"
                 )
 
-                break
-
             except APIConnectionError:
 
                 self.console.print(
@@ -309,15 +336,73 @@ class AgentLoop:
             except APIStatusError as error:
 
                 self.console.print(
-                    f"[red]HTTP error: "
-                    f"{error.status_code}[/red]"
+                    "\n[bold red]LLM API Error[/bold red]"
                 )
+
+                self.console.print(
+                    f"HTTP Status: {error.status_code}"
+                )
+
+                self.console.print(
+                    f"Provider Host: {error.response.request.url.host}",
+                    markup=False
+                )
+
+                body = error.body
+
+                if isinstance(body, dict):
+
+                    details = body.get("error", body)
+
+                    if isinstance(details, dict):
+
+                        self.console.print(
+                            f"Error Code: {details.get('code', 'Unknown')}",
+                            markup=False
+                        )
+
+                        self.console.print(
+                            f"Error Type: {details.get('type', 'Unknown')}",
+                            markup=False
+                        )
+
+                        self.console.print(
+                            f"Message: {details.get('message', 'Unknown')}",
+                            markup=False
+                        )
+
+                    else:
+
+                        self.console.print(
+                            str(details),
+                            markup=False
+                        )
+
+                else:
+
+                    self.console.print(
+                        str(error),
+                        markup=False
+                    )
 
             except Exception as error:
 
                 self.console.print(
-                    f"[red]Execution failed: "
-                    f"{type(error).__name__}[/red]"
+                    "\n[bold red]Execution Failed[/bold red]"
+                )
+
+                self.console.print(
+                    f"Error Type: {type(error).__name__}",
+                    markup=False
+                )
+
+                self.console.print(
+                    f"Reason: {error}",
+                    markup=False
+                )
+
+                self.console.print_exception(
+                    show_locals=False
                 )
 
         self.console.print(

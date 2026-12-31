@@ -1,97 +1,138 @@
-from openai import APIStatusError
+import asyncio
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from time import monotonic
+from math import isfinite
+
+from openai import APIConnectionError, APIStatusError
 
 from config.settings import Settings
 from llm.base import BaseLLM, Message, LLMResponse
-from llm.client import OpenRouterLLM
-from llm.model_registry import ModelRegistry
 from llm.budget_manager import BudgetManager
+from llm.client import CompatibleLLM
+
+
+class ProviderUnavailableError(RuntimeError):
+    """No configured provider can serve the request at the moment."""
 
 
 class ModelRouter(BaseLLM):
 
-    def __init__(self, settings: Settings, client: OpenRouterLLM, registry: ModelRegistry, budget: BudgetManager):
-
+    def __init__(
+        self,
+        settings: Settings,
+        providers: list[CompatibleLLM],
+        budget: BudgetManager
+    ):
         self.settings = settings
-        self.client = client
-        self.registry = registry
+        self.providers = providers
         self.budget = budget
+        self.cooldowns: dict[str, float] = {}
+        self.disabled: set[str] = set()
+        self.active_provider: str | None = None
 
-    async def get_candidates(self, require_tools: bool) -> list[str]:
-
-        preferred = self.settings.openrouter_model
-
-        self.client.validate_model(preferred)
-
-        models = await self.registry.get_free_models(
-            require_tools=require_tools
+    def is_available(self, provider: str) -> bool:
+        return (
+            provider not in self.disabled
+            and monotonic() >= self.cooldowns.get(provider, 0)
         )
 
-        eligible = [
-            model.id
-            for model in models
-            if model.id.endswith(":free")
-        ]
+    def set_cooldown(self, provider: str, seconds: float) -> None:
+        self.cooldowns[provider] = monotonic() + seconds
 
-        candidates = []
+    def retry_delay(self, error: APIStatusError) -> float:
+        default = float(self.settings.provider_cooldown_seconds)
+        value = error.response.headers.get("retry-after")
 
-        if preferred == "openrouter/free" or preferred in eligible:
+        if not value:
+            return default
 
-            candidates.append(preferred)
+        try:
+            seconds = float(value)
+            return max(default, seconds) if isfinite(seconds) else default
+        except ValueError:
+            try:
+                retry_at = parsedate_to_datetime(value)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=UTC)
+                seconds = (retry_at - datetime.now(UTC)).total_seconds()
+                return max(default, seconds)
+            except (ValueError, TypeError, OverflowError):
+                return default
 
-        if self.settings.model_auto_fallback:
+    def ordered_providers(self) -> list[CompatibleLLM]:
+        if not self.settings.provider_auto_fallback:
+            return self.providers[:1]
 
-            candidates.extend(
-                model
-                for model in eligible
-                if model not in candidates
-            )
-
-        if not candidates:
-
-            raise RuntimeError(
-                "No eligible free model available."
-            )
-
-        # At most one fallback attempt per generation.
-        return candidates[:2]
-
-    async def generate(self, messages: list[Message], tools: list[dict] | None = None) -> LLMResponse:
-
-        candidates = await self.get_candidates(
-            require_tools=bool(tools)
+        return sorted(
+            self.providers,
+            key=lambda provider: provider.provider != self.active_provider
         )
 
-        last_error = None
+    async def generate(
+        self,
+        messages: list[Message],
+        tools: list[dict] | None = None
+    ) -> LLMResponse:
 
-        for model in candidates:
+        errors = []
+
+        for client in self.ordered_providers():
+            provider = client.provider
+
+            if provider in self.disabled:
+                errors.append(f"{provider}: disabled for this session")
+                continue
+
+            if not self.is_available(provider):
+                remaining = max(0, int(self.cooldowns[provider] - monotonic()))
+                errors.append(f"{provider}: cooldown ({remaining}s left)")
+                continue
 
             request_id = self.budget.reserve_request(
-                model
+                model=client.model,
+                provider=provider
             )
 
             try:
-
-                response = await self.client.generate(
-                    messages,
-                    tools,
-                    model=model
-                )
+                response = await client.generate(messages=messages, tools=tools)
 
             except APIStatusError as error:
-
                 self.budget.fail_request(request_id)
-                last_error = error
+                status = error.status_code
 
-                # Model unavailable or provider failure.
-                if error.status_code in {404, 502, 503}:
-
+                if status == 429:
+                    self.set_cooldown(provider, self.retry_delay(error))
+                    errors.append(f"{provider}: rate limit/quota reached")
                     continue
 
-                # Do not rotate models to bypass quotas.
+                if status in {401, 402, 404}:
+                    self.disabled.add(provider)
+                    errors.append(f"{provider}: unavailable (HTTP {status})")
+                    continue
+
+                if status in {408, 500, 502, 503, 504}:
+                    self.set_cooldown(provider, self.retry_delay(error))
+                    errors.append(f"{provider}: server error (HTTP {status})")
+                    continue
+
+                # Do not hide invalid requests or policy/permission failures
+                # by automatically trying another service.
+                raise
+
+            except APIConnectionError:
+                self.budget.fail_request(request_id)
+                self.set_cooldown(
+                    provider, self.settings.provider_cooldown_seconds
+                )
+                errors.append(f"{provider}: connection failed")
+                continue
+
+            except asyncio.CancelledError:
+                self.budget.fail_request(request_id)
                 raise
 
             except Exception:
-
                 self.budget.fail_request(request_id)
                 raise
 
@@ -103,8 +144,10 @@ class ModelRouter(BaseLLM):
                 model=response.model
             )
 
+            self.active_provider = provider
             return response
 
-        raise RuntimeError(
-            "Free model generation unavailable."
-        ) from last_error
+        raise ProviderUnavailableError(
+            "No configured LLM provider is currently available. "
+            + "; ".join(errors)
+        )

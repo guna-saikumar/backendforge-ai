@@ -28,6 +28,10 @@ class Message(BaseModel):
 
     tool_call_id: str | None = None
 
+    # Internal metadata; never sent as top-level API fields.
+    origin_provider: str | None = None
+    provider_message: dict | None = None
+
     def to_api_message(self) -> dict:
 
         message = {
@@ -71,6 +75,7 @@ class LLMResponse(BaseModel):
     total_tokens: int = 0
 
     finish_reason: str | None = None
+    provider_message: dict | None = None
 
 
 class BaseLLM(ABC):
