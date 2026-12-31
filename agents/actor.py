@@ -81,10 +81,30 @@ class ActorAgent:
                 )
             )
 
+            final_iteration = iteration == self.max_iterations - 1
+
+            if final_iteration:
+                prepared_messages[0] = prepared_messages[0].model_copy(
+                    update={
+                        "content": (
+                            f"{prepared_messages[0].content}\n\n"
+                            "No further tool calls are available. "
+                            "Return the final response using actual observations. "
+                            "Report incomplete work honestly. "
+                            "Follow the required format."
+                        )
+                    }
+                )
+
             response = await self.llm.generate(
                 messages=prepared_messages,
-                tools=self.registry.get_schemas()
+                tools=None if final_iteration else self.registry.get_schemas()
             )
+
+            if final_iteration and response.tool_calls:
+                raise RuntimeError(
+                    "Model requested tools during final reporting."
+                )
 
             total_prompt_tokens += response.prompt_tokens
 

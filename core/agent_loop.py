@@ -21,6 +21,7 @@ from llm.router import ProviderUnavailableError
 from security.approval import ApprovalManager
 
 from agents.registry import AgentRegistry
+from core.task_commands import TaskCommands
 
 
 class AgentLoop:
@@ -31,7 +32,8 @@ class AgentLoop:
         settings: Settings,
         budget: BudgetManager,
         approval: ApprovalManager,
-        agent_registry: AgentRegistry | None = None
+        agent_registry: AgentRegistry | None = None,
+        task_commands: TaskCommands | None = None
     ):
 
         self.agent = agent
@@ -40,6 +42,7 @@ class AgentLoop:
         self.approval = approval
 
         self.agent_registry = agent_registry
+        self.task_commands = task_commands
 
         self.console = approval.console
 
@@ -73,7 +76,14 @@ class AgentLoop:
                 "/tools - List available tools\n"
                 "/agents - List available agents\n"
                 "/reset - Reset conversation\n"
-                "/exit  - Exit BackendForge",
+                "/exit  - Exit BackendForge"
+                + ("\n\n/plan <goal> - Generate and save an execution plan"
+                   "\n/jobs - List saved jobs"
+                   "\n/job <id> - Inspect a job"
+                   "\n/run <id> - Execute a reviewed plan"
+                   "\n/resume <id> - Continue a job"
+                   "\n/retry <id> <task_id> - Reset an interrupted or failed task"
+                   if self.task_commands is not None else ""),
                 title="Commands"
             )
         )
@@ -232,39 +242,50 @@ class AgentLoop:
 
                     continue
 
-            # Check available LLM budget
-            usage = self.budget.get_usage()
-
-            if usage["daily_remaining"] is not None and usage["daily_remaining"] <= 0:
-
-                self.console.print(
-                    "\n[bold yellow]Daily LLM budget exhausted.[/bold yellow]"
-                )
-
-                self.console.print(
-                    "Wait until the daily budget resets."
-                )
-
-                self.show_usage()
-
-                continue
-
-            if usage["session_remaining"] is not None and usage["session_remaining"] <= 0:
-
-                self.console.print(
-                    "\n[bold yellow]Session LLM budget exhausted.[/bold yellow]"
-                )
-
-                self.console.print(
-                    "Restart BackendForge to create a new session."
-                )
-
-                self.show_usage()
-
-                continue
-
-
             try:
+
+                command = user_input.split(maxsplit=1)[0]
+                if command in TaskCommands.names:
+
+                    if self.task_commands is None:
+                        self.console.print(
+                            "[yellow]Enable multi-agent mode and task planning first.[/yellow]"
+                        )
+                    else:
+                        await self.task_commands.handle(user_input)
+
+                    continue
+
+                # Check available LLM budget
+                usage = self.budget.get_usage()
+
+                if usage["daily_remaining"] is not None and usage["daily_remaining"] <= 0:
+
+                    self.console.print(
+                        "\n[bold yellow]Daily LLM budget exhausted.[/bold yellow]"
+                    )
+
+                    self.console.print(
+                        "Wait until the daily budget resets."
+                    )
+
+                    self.show_usage()
+
+                    continue
+
+                if usage["session_remaining"] is not None and usage["session_remaining"] <= 0:
+
+                    self.console.print(
+                        "\n[bold yellow]Session LLM budget exhausted.[/bold yellow]"
+                    )
+
+                    self.console.print(
+                        "Restart BackendForge to create a new session."
+                    )
+
+                    self.show_usage()
+
+                    continue
 
                 status = self.console.status(
                     "[cyan]Agent is working...[/cyan]",

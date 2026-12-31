@@ -101,6 +101,20 @@ class ModelRouter(BaseLLM):
                 self.budget.fail_request(request_id)
                 status = error.status_code
 
+                if (
+                    self.settings.provider_auto_fallback
+                    and provider == "groq"
+                    and status == 400
+                    and not tools
+                    and getattr(error, "code", None) == "tool_use_failed"
+                    and "tool choice is none" in str(error).lower()
+                    and "model called a tool" in str(error).lower()
+                ):
+                    errors.append(
+                        f"{provider}: unexpected tool call in text-only request"
+                    )
+                    continue
+
                 if status == 429:
                     self.set_cooldown(provider, self.retry_delay(error))
                     errors.append(f"{provider}: rate limit/quota reached")

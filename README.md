@@ -1,66 +1,54 @@
 # BackendForge AI
 
-Autonomous Self-Improving Backend Development Agent.
+An autonomous backend-development agent built incrementally in Python.
 
-## Overview
+## Current phase: 5 — Task planning and execution
 
-BackendForge AI is an agentic software engineering
-platform designed to generate, test, debug and improve
-backend applications using autonomous agents, reusable
-templates and Recursive Self-Improvement.
+- OpenRouter, Groq, Gemini and local Ollama provider routing.
+- Shared LLM usage accounting and optional application request limits.
+- Master and specialist agents with assigned tools, workspace restrictions,
+  Docker sandbox execution, explicit tool approvals and audit logging.
+- Reviewable JSON task plans, dependency validation and sequential dispatch.
+- SQLite job/task/attempt persistence, pause and resume at task boundaries,
+  and explicit manual retry of failed or interrupted tasks.
 
-## Current Version
-
-v0.1.0 - Project Foundation
-
-## Current Features
-
-- OpenRouter LLM integration
-- Free model identifier validation
-- Asynchronous LLM interface
-- Actor Agent
-- Conversation history
-- Interactive CLI
-- Session request tracking
-- Token usage tracking
-- Automated mock-based testing
-
-## Technology Stack
-
-- Python 3.12+
-- OpenRouter
-- OpenAI SDK
-- Pydantic
-- Rich
-- Pytest
+Generated code is not automatically production-ready. The agents must report
+actual operation results and verification limitations. Template generation,
+self-improvement, persistent agent memory and a web dashboard are future work.
 
 ## Setup
 
-Create and activate a Python virtual environment.
+Python 3.12+ on macOS or Linux.
 
-Install dependencies:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -e ".[dev]"
+```
 
-    python -m pip install -e ".[dev]"
+Copy .env.example to .env only if you do not already have .env. Configure at
+least one provider. Keep real API keys private. Cloud providers retain quota
+limits; their free-tier flags require manual billing verification. Ollama can
+run in local-only mode.
 
-Configure the OpenRouter API key in .env.
+```bash
+python3 -m pytest -q
+python3 main.py
+```
 
-Start the application:
+## CLI
 
-    python main.py
+- /plan <requirement> — create a saved plan using one logical LLM generation.
+- /jobs — list saved jobs.
+- /job <id> — inspect a plan, task statuses, and reports.
+- /run <id> — execute a reviewed plan.
+- /resume <id> — continue remaining tasks without repeating completed tasks.
+- /retry <id> <task_id> — reset a failed/interrupted task to pending;
+  does not execute it.
+- /usage, /agents, /tools, /reset, /help, /exit — existing commands.
 
-## Testing
-
-    python -m pytest -v
-
-## Planned Features
-
-- Native tool calling
-- Bash and filesystem tools
-- Custom agent creation
-- Task orchestration
-- Backend generation
-- Independent verification
-- Persistent memory
-- Recursive Self-Improvement
-- Dynamic tool creation
-- FastAPI and React dashboard
+Data is saved in data/tasks.db and data/usage.db. Do not commit these or .env.
+An interrupted task may already have written files. Inspect the workspace and
+audit logs before retrying; the engine does not roll back tool side effects.
+Planned tasks use a shared workspace, and completed means the specialist
+returned a validated successful report, not independently certified code.

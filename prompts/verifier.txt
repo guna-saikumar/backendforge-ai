@@ -37,3 +37,9 @@ Include findings, supporting evidence and limitations.
 
 Do not claim full backend execution or integration
 testing when those capabilities are unavailable.
+
+Execute only the verification checks required by the assigned task.
+Do not repeat a successful verification.
+Use actual tool results as evidence.
+After completing the required checks, immediately return the final report.
+Do not invent successful verification results.

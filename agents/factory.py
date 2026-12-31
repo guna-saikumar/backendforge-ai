@@ -6,6 +6,8 @@ from agents.actor import ActorAgent
 from agents.base import AgentConfig, AgentRole
 from agents.registry import AgentRegistry
 
+from core.task_models import TASK_REPORT_RULES
+
 from llm.base import BaseLLM
 from llm.context_manager import ContextManager
 from llm.tool_calling import ToolCallingHandler
@@ -83,7 +85,7 @@ class AgentFactory:
 
         return path
 
-    def create(self, config: AgentConfig) -> ActorAgent:
+    def create(self, config: AgentConfig, *, structured_report: bool = False) -> ActorAgent:
 
         if not config.enabled:
 
@@ -134,10 +136,13 @@ class AgentFactory:
             )
         )
 
-        agent = ActorAgent.from_prompt_file(
-            prompt_path=self.resolve_prompt(
-                config.prompt_file
-            ),
+        system_prompt = self.resolve_prompt(config.prompt_file).read_text(encoding="utf-8")
+
+        if structured_report:
+            system_prompt = f"{system_prompt}\n\n{TASK_REPORT_RULES}"
+
+        agent = ActorAgent(
+            system_prompt=system_prompt,
             llm=self.llm,
             registry=restricted_registry,
             tool_handler=tool_handler,

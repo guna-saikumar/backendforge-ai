@@ -13,7 +13,7 @@ class Settings(BaseSettings):
 
     # Application
     app_name: str = "BackendForge AI"
-    app_version: str = "0.4.1"
+    app_version: str = "0.5.0"
 
     app_env: Literal[
         "development",
@@ -184,6 +184,11 @@ class Settings(BaseSettings):
         default=6000,
         gt=0
     )
+
+
+    task_planning_enabled: bool = True
+    max_plan_tasks: int = Field(default=6, ge=1, le=12)
+    max_plan_goal_characters: int = Field(default=4000, ge=1, le=8000)
 
 
 @lru_cache

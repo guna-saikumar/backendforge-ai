@@ -36,6 +36,10 @@ workspace/*
 
 # Database
 *.db
+*.db.lock
+*.db-journal
+*.db-wal
+*.db-shm
 *.sqlite3
 
 # Logs

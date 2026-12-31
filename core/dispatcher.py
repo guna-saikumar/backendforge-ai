@@ -46,7 +46,8 @@ class AgentDispatcher:
         self.completion_tokens = 0
         self.total_tokens = 0
 
-    async def dispatch(self, agent_name: str, task: str) -> AgentResult:
+    async def dispatch(self, agent_name: str, task: str, *,
+                       structured_report: bool = False) -> AgentResult:
 
         if self.delegation_count >= self.max_delegations:
 
@@ -78,8 +79,9 @@ class AgentDispatcher:
                 agent_name
             )
 
-            agent = self.factory.create(
-                config
+            agent = (
+                self.factory.create(config, structured_report=True)
+                if structured_report else self.factory.create(config)
             )
 
             self.delegation_count += 1
@@ -130,6 +132,14 @@ class AgentDispatcher:
                 agent_name=agent_name,
                 success=False,
                 error="Requested agent is unavailable."
+            )
+
+        except RuntimeError as error:
+
+            return AgentResult(
+                agent_name=agent_name,
+                success=False,
+                error=f"Agent execution failed: {error}"[:600]
             )
 
         except Exception as error:

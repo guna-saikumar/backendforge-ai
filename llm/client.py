@@ -105,7 +105,10 @@ class CompatibleLLM(BaseLLM):
 
         payload = {
             "model": self.model,
-            "messages": serialize_messages(messages, self.provider),
+            "messages": serialize_messages(
+                messages,
+                self.provider if tools else ""
+            ),
             "temperature": self.settings.llm_temperature
         }
 

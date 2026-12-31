@@ -56,6 +56,10 @@ from agents.master import MasterAgent
 # Core Engine
 from core.agent_loop import AgentLoop
 from core.dispatcher import AgentDispatcher
+from core.task_commands import TaskCommands
+from core.task_executor import TaskExecutor
+from core.task_planner import TaskPlanner
+from core.task_store import TaskStore
 
 
 async def main() -> None:
@@ -175,6 +179,7 @@ async def main() -> None:
 
         # 13. Initialize agent registry
         agent_registry: AgentRegistry | None = None
+        task_commands: TaskCommands | None = None
 
         # ==========================================
         # PHASE 4: MULTI-AGENT ARCHITECTURE
@@ -266,6 +271,26 @@ async def main() -> None:
                 dispatcher=dispatcher
             )
 
+            if settings.task_planning_enabled:
+
+                task_store = TaskStore(BASE_DIR / settings.data_path / "tasks.db")
+                task_commands = TaskCommands(
+                    planner=TaskPlanner(
+                        router, agent_registry,
+                        max_tasks=settings.max_plan_tasks,
+                        max_goal_characters=settings.max_plan_goal_characters,
+                        available_tools=set(registry.list_tools())
+                    ),
+                    store=task_store,
+                    executor=TaskExecutor(
+                        task_store, dispatcher, executor,
+                        workspace.root,
+                        max_retries=settings.max_task_retries
+                    ),
+                    workspace=workspace.root,
+                    approval=approval
+                )
+
         # ==========================================
         # PHASE 3: SINGLE-AGENT MODE
         # ==========================================
@@ -301,7 +326,8 @@ async def main() -> None:
             settings=settings,
             budget=budget,
             approval=approval,
-            agent_registry=agent_registry
+            agent_registry=agent_registry,
+            task_commands=task_commands
         )
 
         # 22. Start application
